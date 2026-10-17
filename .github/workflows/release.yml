@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build & attach assets to (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Compile & package JARs
+        run: |
+          mkdir -p build/server build/client dist
+          javac -d build/server src/FTPServer.java
+          javac -d build/client src/FTPClient.java
+          jar --create --file dist/FTPServer.jar --main-class FTPServer -C build/server .
+          jar --create --file dist/FTPClient.jar --main-class FTPClient -C build/client .
+          cp README.md instruction.md how_does_it_work.md dist/
+          cd dist && zip -r ../ftp1-${{ github.event.inputs.tag || github.ref_name }}.zip . && cd ..
+          sha256sum dist/*.jar ftp1-*.zip > SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: |
+            dist/*.jar
+            ftp1-*.zip
+            SHA256SUMS.txt
+          generate_release_notes: true
